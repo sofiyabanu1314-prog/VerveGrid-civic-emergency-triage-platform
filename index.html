@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VerveGrid — Live Civic & Emergency Triage Command</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#050a14;--glass:rgba(14,24,44,.72);--line:rgba(120,190,255,.18);--tx:#e7f1ff;--mut:#8ea4c4;--cy:#22d3ee;--bl:#3b82f6;--am:#fbbf24;--cr:#ef4444;--em:#10b981}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;overflow-x:hidden}
+#bg{position:fixed;inset:0;z-index:0}
+#rain{position:fixed;inset:0;z-index:1;pointer-events:none}
+.app{position:relative;z-index:2;max-width:1500px;margin:auto;padding:14px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 18px;margin-bottom:14px}
+.logo{display:flex;align-items:center;gap:12px}
+.logo h1{font-size:1.2rem;letter-spacing:.5px}
+.logo small{display:block;color:var(--mut);font-size:.75rem}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 30px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05)}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{padding:6px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:.75rem;color:var(--mut)}
+.stat b{display:block;font-size:1.1rem;color:var(--cy)}
+.grid{display:grid;grid-template-columns:340px minmax(0,1fr) 400px;gap:14px}
+@media(max-width:1200px){.grid{grid-template-columns:320px 1fr}.right{grid-column:1/-1}}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{padding:16px;margin-bottom:14px}
+.card h2{font-size:.9rem;text-transform:uppercase;letter-spacing:1.5px;color:var(--cy);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.card h2 svg{width:18px;height:18px}
+label{font-size:.75rem;color:var(--mut);display:block;margin:10px 0 5px}
+select,textarea,input{width:100%;background:rgba(5,12,26,.8);border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px 11px;font:inherit;font-size:.88rem;outline:none}
+select:focus,textarea:focus,input:focus{border-color:var(--cy);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+textarea{resize:vertical;min-height:70px}
+.btn{cursor:pointer;border:1px solid var(--line);background:linear-gradient(180deg,rgba(59,130,246,.25),rgba(59,130,246,.1));color:var(--tx);padding:9px 13px;border-radius:10px;font:inherit;font-size:.82rem;font-weight:600;transition:.15s;display:inline-flex;gap:6px;align-items:center;justify-content:center}
+.btn:hover{transform:translateY(-2px);border-color:var(--cy);box-shadow:0 6px 18px rgba(34,211,238,.25)}
+.btn:active{transform:translateY(1px) scale(.97)}
+.btn.pri{background:linear-gradient(135deg,var(--bl),var(--cy));color:#02101c;border:none;width:100%;margin-top:14px;padding:12px;font-size:.92rem}
+.btn.red{background:linear-gradient(180deg,rgba(239,68,68,.35),rgba(239,68,68,.12))}
+.btn.grn{background:linear-gradient(180deg,rgba(16,185,129,.35),rgba(16,185,129,.12))}
+.btn.amb{background:linear-gradient(180deg,rgba(251,191,36,.3),rgba(251,191,36,.1))}
+.btn svg{width:15px;height:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{cursor:pointer;padding:7px 11px;border-radius:99px;border:1px solid var(--line);font-size:.78rem;background:rgba(255,255,255,.04);transition:.15s;user-select:none}
+.chip:hover{border-color:var(--cy)}
+.chip.on{background:rgba(34,211,238,.18);border-color:var(--cy);color:var(--cy);box-shadow:0 0 12px rgba(34,211,238,.3)}
+#map{height:430px;border-radius:14px;border:1px solid var(--line)}
+.leaflet-container{background:#0a1220}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0e1a30;color:var(--tx);border:1px solid var(--line)}
+.mk{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 0 currentColor;animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 currentColor}100%{box-shadow:0 0 0 18px transparent}}
+.hint{font-size:.74rem;color:var(--mut);margin-top:8px}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:.7rem;font-weight:700;letter-spacing:.5px}
+.sev-Critical{background:rgba(239,68,68,.2);color:#ff8a8a;border:1px solid var(--cr)}
+.sev-High{background:rgba(251,191,36,.18);color:var(--am);border:1px solid var(--am)}
+.sev-Moderate{background:rgba(59,130,246,.2);color:#8db8ff;border:1px solid var(--bl)}
+.sev-Low{background:rgba(16,185,129,.2);color:#6ee7b7;border:1px solid var(--em)}
+.inc{padding:11px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px;cursor:pointer;background:rgba(255,255,255,.03);transition:.15s}
+.inc:hover,.inc.sel{border-color:var(--cy);background:rgba(34,211,238,.07)}
+.inc .t{display:flex;justify-content:space-between;gap:8px;font-size:.84rem;font-weight:700}
+.inc .m{font-size:.74rem;color:var(--mut);margin-top:4px}
+.track{display:flex;justify-content:space-between;margin:14px 0;position:relative}
+.track:before{content:"";position:absolute;left:8%;right:8%;top:13px;height:3px;background:rgba(255,255,255,.1)}
+.tp{position:relative;text-align:center;flex:1;font-size:.64rem;color:var(--mut)}
+.tp i{display:block;width:28px;height:28px;border-radius:50%;margin:0 auto 5px;background:#14213a;border:2px solid var(--line);line-height:24px;font-style:normal;font-size:.75rem;position:relative}
+.tp.done i{background:var(--em);border-color:var(--em);color:#02140d}
+.tp.cur i{background:var(--cy);border-color:var(--cy);color:#02101c;box-shadow:0 0 14px var(--cy)}
+.tp.cur,.tp.done{color:var(--tx)}
+.step{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;cursor:pointer;background:rgba(255,255,255,.03);transition:.15s;user-select:none}
+.step:hover{border-color:var(--cy)}
+.step:active{transform:scale(.99)}
+.step .cb{flex:0 0 22px;height:22px;border-radius:7px;border:2px solid var(--mut);display:grid;place-items:center;font-size:.8rem;color:transparent;margin-top:1px}
+.step.done{opacity:.6;border-color:var(--em)}
+.step.done .cb{background:var(--em);border-color:var(--em);color:#02140d}
+.step.done .tx{text-decoration:line-through}
+.step .tx{font-size:.84rem;line-height:1.35}
+.step .tg{font-size:.65rem;color:var(--am);display:block;margin-bottom:2px;letter-spacing:1px;text-transform:uppercase}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:500px){.split{grid-template-columns:1fr}}
+.box{padding:11px;border-radius:12px;font-size:.78rem;line-height:1.5}
+.box.cit{background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.35)}
+.box.uni{background:rgba(59,130,246,.09);border:1px solid rgba(59,130,246,.4)}
+.box h4{font-size:.68rem;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px}
+.box.cit h4{color:var(--em)}.box.uni h4{color:#8db8ff}
+.box li{margin-left:15px}
+.prog{height:7px;background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden;margin:8px 0}
+.prog div{height:100%;background:linear-gradient(90deg,var(--em),var(--cy));transition:width .4s}
+.unitname{font-size:1.05rem;font-weight:800;margin:4px 0}
+.code{font-family:ui-monospace,Menlo,monospace;color:var(--cy)}
+#toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,80px);background:#0e1a30;border:1px solid var(--cy);padding:10px 18px;border-radius:12px;z-index:9999;transition:.3s;font-size:.85rem;max-width:90vw}
+#toast.show{transform:translate(-50%,0)}
+.empty{color:var(--mut);font-size:.85rem;text-align:center;padding:24px 8px}
+::-webkit-scrollbar{width:7px}::-webkit-scrollbar-thumb{background:#244;border-radius:9px}
+.lst{max-height:300px;overflow:auto}
+.mic.rec{background:rgba(239,68,68,.5);animation:pulse 1.2s infinite;color:#fff}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="rain"></canvas>
+
+<div class="app">
+<header class="glass">
+  <div class="logo">
+    <svg width="40" height="40" viewBox="0 0 48 48" fill="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs><path d="M24 3 42 10v13c0 11-8 19-18 22C14 42 6 34 6 23V10z" stroke="url(#lg)" stroke-width="2.5"/><path d="M14 22h6l3-8 4 16 3-8h4" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><h1>VerveGrid — Live Civic &amp; Emergency Triage Command</h1><small>Guided protection · Responsibility routing · Live escalation tracking</small></div>
+  </div>
+  <div class="stats">
+    <div class="stat">Active<b id="sA">0</b></div>
+    <div class="stat">Critical<b id="sC" style="color:var(--cr)">0</b></div>
+    <div class="stat">Resolved<b id="sR" style="color:var(--em)">0</b></div>
+    <div class="stat">Grid clock<b id="clk" style="font-size:.95rem">--:--:--</b></div>
+  </div>
+</header>
+
+<div class="grid">
+<!-- LEFT: report -->
+<div class="left">
+  <div class="glass card">
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h8l-1 8 10-12h-8z"/></svg>Rapid test scenarios</h2>
+    <div class="row">
+      <button class="btn" data-sc="flood"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/></svg>Flood / Rain</button>
+      <button class="btn red" data-sc="medical"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Medical</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn amb" data-sc="fire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 5-1-1-2-2-2-4-3 3-5 6-5 9 0 4 3 7 7 7z"/></svg>Fire / Gas</button>
+      <button class="btn grn" data-sc="utility"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M6 20V8l6-5 6 5v12"/></svg>Road / Utility</button>
+    </div>
+    <button class="btn" id="reset" style="width:100%;margin-top:8px">↺ Reset Sample Data</button>
+  </div>
+
+  <div class="glass card">
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Report a situation</h2>
+    <label>Incident type</label>
+    <select id="type">
+      <option value="flood">Flood / Waterlogging</option>
+      <option value="medical">Medical Urgency</option>
+      <option value="fire">Fire / Gas Hazard</option>
+      <option value="utility">Road / Utility Disruption</option>
+      <option value="traffic">Traffic / Public Safety</option>
+    </select>
+    <label>Your situation &amp; surroundings</label>
+    <div class="chips" id="ctx">
+      <span class="chip on" data-c="alone">Alone</span>
+      <span class="chip" data-c="vulnerable">With Elderly / Children</span>
+      <span class="chip" data-c="trapped">Trapped / Low Visibility</span>
+      <span class="chip" data-c="traffic">Heavy Traffic / Waterlogged Street</span>
+    </div>
+    <label>Urgency: <b id="urgV" style="color:var(--am)">Moderate</b></label>
+    <input type="range" id="urg" min="0" max="3" value="1" style="padding:0">
+    <label>Situation notes <span id="vs" style="color:var(--am)"></span></label>
+    <textarea id="notes" placeholder="Describe what you see… or use the mic"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn mic" id="mic" type="button">🎤 Voice input</button></div>
+    <label>Location <span id="locTxt" class="code"></span></label>
+    <div class="row">
+      <button class="btn" id="gps" type="button">◎ Detect My Live GPS</button>
+    </div>
+    <div class="chips" id="presets" style="margin-top:8px"></div>
+    <div class="hint">Or click anywhere on the map to pin coordinates.</div>
+    <button class="btn pri" id="submit">Report &amp; Route to Responsible Unit</button>
+  </div>
+</div>
+
+<!-- CENTER: map -->
+<div class="center">
+  <div class="glass card">
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="10" r="2.500"/></svg>Live incident map</h2>
+    <div id="map"></div>
+    <div class="row" style="margin-top:10px;align-items:center">
+      <label style="margin:0;display:flex;gap:8px;align-items:center;flex:0 0 auto"><input type="checkbox" id="auto" style="width:auto"> Simulate live unit progression</label>
+      <span class="hint" style="margin:0">Auto-advances incidents every few seconds.</span>
+    </div>
+  </div>
+  <div class="glass card">
+    <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Incident board</h2>
+    <div class="lst" id="list"></div>
+  </div>
+</div>
+
+<!-- RIGHT: guidance -->
+<div class="right">
+  <div class="glass card" id="routeCard"></div>
+  <div class="glass card" id="guideCard"></div>
+</div>
+</div>
+</div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+"use strict";
+/* ---------- DATA ---------- */
+const UNITS={
+ flood:{name:"Flood & Drainage Response Unit",code:"FDR",color:"#22d3ee"},
+ medical:{name:"Emergency Medical Dispatch",code:"EMD",color:"#ef4444"},
+ fire:{name:"Fire & Rescue Unit",code:"FRU",color:"#fbbf24"},
+ utility:{name:"Civic Infrastructure & Power Team",code:"CIP",color:"#10b981"},
+ traffic:{name:"Traffic & Law Enforcement",code:"TLE",color:"#3b82f6"}
+};
+const TYPELBL={flood:"Flood / Waterlogging",medical:"Medical Urgency",fire:"Fire / Gas Hazard",utility:"Road / Utility Disruption",traffic:"Traffic / Public Safety"};
+const STAGES=["Reported","Routed","Dispatched","On-Site","Resolved"];
+const SEVS=["Low","Moderate","High","Critical"];
+const BASE={
+ flood:["Move to higher ground or an upper floor immediately; do not wait for water to rise further.","Stay away from flooded manholes, open drains and submerged roads — hidden openings are invisible.","Never touch electrical poles, wires or switches near water. Treat every wire as live.","Switch off mains power and gas at the source if it is safe to reach and you are dry.","Keep phone charged, save a torch, drinking water and documents in a waterproof bag."],
+ medical:["Call or confirm the ambulance request; keep the phone line free for the dispatcher.","Check responsiveness and breathing. If not breathing, start chest compressions (100–120/min).","Control heavy bleeding with firm direct pressure using clean cloth; do not remove soaked layers.","Do not give food or drink; keep the person still, warm and in a recovery position if unconscious.","Clear a path and send someone to the road entrance to guide the ambulance."],
+ fire:["Leave immediately. Do not collect belongings. Close doors behind you to slow the spread.","If you smell gas: do NOT switch lights or appliances on/off; open windows and doors for ventilation.","Stay low under smoke; cover nose and mouth with a damp cloth. Use stairs, never lifts.","Shut the cylinder regulator / main gas valve only if it is safe and quick to reach.","Gather at the safe assembly point upwind and count everyone; do not re-enter the building."],
+ utility:["Keep well clear of fallen wires, broken poles and sagging cables — assume they are live.","Do not drive or walk through the damaged road section; mark it with visible objects if safe.","Warn others nearby and keep children and animals back at least 10 metres.","Note nearby landmarks and pole / pillar numbers to help the repair team locate it.","Do not attempt repairs yourself. Wait for the responsible team to confirm the area safe."],
+ traffic:["Move to the pavement or a protected area away from moving vehicles.","Switch on hazard lights if in a vehicle; stay buckled in unless there is fire or flood risk.","Do not wade or drive through water of unknown depth — 15 cm can stall a car.","Use alternate routes advised by officers; avoid narrow lanes, underpasses and low bridges.","Keep emergency lane clear for ambulances and fire engines."]
+};
+const CTX={
+ alone:["Share your live location with a trusted contact and keep your phone on loud.","Tell a neighbour or nearby person where you are; do not isolate yourself in a closed room."],
+ vulnerable:["Move elderly persons and children first; keep them within arm's reach and carry the youngest.","Carry essential medicines, spectacles and a child's ID or contact card before moving."],
+ trapped:["Stay where you are if the route is unsafe; signal using phone torch, whistle or tapping on pipes.","Move to a spot with ventilation and light; avoid basements, lifts and closed rooms."],
+ traffic:["Avoid driving; wade only with a stick to test depth and only in water below knee height.","Walk on raised pavements facing traffic; avoid vehicle exhausts, drains and medians."]
+};
+const UNITINFO={
+ flood:["Deploy pumps & de-silting crew to drain point","Check manhole covers within 100 m radius","Barricade submerged stretch; coordinate with power utility to isolate lines"],
+ medical:["Dispatch ALS ambulance; confirm triage category","Pre-alert nearest trauma / emergency hospital","Maintain line with caller; guide first-aid"],
+ fire:["Dispatch engine & rescue tender; confirm hazmat / gas leak","Cut utility feeds with power & gas teams","Set perimeter and evacuation corridor upwind"],
+ utility:["Dispatch lineman crew; isolate affected feeder","Place hazard cones and signage","Log asset ID and estimate restoration time"],
+ traffic:["Dispatch patrol unit; set diversions","Clear emergency corridor for ambulance / fire","Update live traffic advisories"]
+};
+const ETA={Critical:6,High:12,Moderate:25,Low:45};
+const PRESETS=[["Marina Beach",13.0500,80.2824],["T. Nagar",13.0418,80.2341],["Velachery",12.9815,80.2180],["Adyar",13.0067,80.2575],["Guindy",13.0067,80.2206]];
+const CTXLBL={alone:"Alone",vulnerable:"Elderly/Children present",trapped:"Trapped / low visibility",traffic:"Heavy traffic / waterlogged street"};
+const SCN={
+ flood:{type:"flood",ctx:["traffic"],urg:2,notes:"Knee-deep water on the main road, drains overflowing, vehicles stalling after heavy rain.",p:2},
+ medical:{type:"medical",ctx:["vulnerable"],urg:3,notes:"Elderly person collapsed, breathing weakly, family needs ambulance urgently.",p:1},
+ fire:{type:"fire",ctx:["trapped"],urg:3,notes:"Strong gas smell and smoke in apartment stairwell, low visibility.",p:3},
+ utility:{type:"utility",ctx:["alone"],urg:1,notes:"Fallen electric cable across the road near a broken pole; sparking occasionally.",p:4}
+};
+/* ---------- STATE ---------- */
+let incidents=[],sel=null,seq=1000,draft={lat:13.0827,lng:80.2707},ctxSel=new Set(["alone"]);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)}
+function jitter(){return (Math.random()-.5)*.012}
+
+/* ---------- MAP ---------- */
+const map=L.map("map",{zoomControl:true}).setView([13.0427,80.2500],12);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{attribution:"&copy; OpenStreetMap &copy; CARTO",maxZoom:19}).addTo(map);
+const pin=L.circleMarker([draft.lat,draft.lng],{radius:9,color:"#22d3ee",weight:2,fillColor:"#22d3ee",fillOpacity:.3,dashArray:"3 3"}).addTo(map).bindTooltip("Report location");
+const markers={};
+function setDraft(lat,lng,label){draft={lat,lng};pin.setLatLng([lat,lng]);$("locTxt").textContent=(label?label+" · ":"")+lat.toFixed(4)+", "+lng.toFixed(4)}
+map.on("click",e=>{setDraft(e.latlng.lat,e.
